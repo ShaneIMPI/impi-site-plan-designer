@@ -129,11 +129,14 @@ async function renderFullPageToDataURL({
   cursorY += logoBoxH + 24 * scaleFactor;
 
   // Event details
-  const titleFont = 22 * scaleFactor;
-  const bodyFont = 18 * scaleFactor;
+  // Font sizes reduced from earlier draft — the previous sizes caused wrapped lines
+  // (e.g. a long venue name or event name) to overlap the next field, since cursorY
+  // advanced by a fixed amount regardless of how many lines the text actually wrapped to.
+  const titleFont = 16 * scaleFactor;
+  const bodyFont = 13 * scaleFactor;
   layer.add(new Konva.Text({ text: 'EVENT DETAILS', x: sbX0 + pad, y: cursorY, fontSize: titleFont, fontStyle: 'bold', fill: '#231F20' }));
   layer.add(new Konva.Line({ points: [sbX0 + pad, cursorY + titleFont + 4, sbX0 + sidebarW - pad, cursorY + titleFont + 4], stroke: '#DE1819', strokeWidth: 3 }));
-  cursorY += titleFont + 16 * scaleFactor;
+  cursorY += titleFont + 14 * scaleFactor;
 
   const detailRows = [
     ['Event Name', eventDetails.eventName],
@@ -143,16 +146,23 @@ async function renderFullPageToDataURL({
     ['Expected Attendance', eventDetails.attendance],
   ];
   detailRows.forEach(([label, val]) => {
-    layer.add(new Konva.Text({ text: `${label}: ${val || '—'}`, x: sbX0 + pad, y: cursorY, fontSize: bodyFont, fill: '#333', width: sidebarW - pad * 2, wrap: 'word' }));
-    cursorY += bodyFont * 1.6;
+    // BUGFIX: measure the real wrapped height of each field (a long venue/event name
+    // can wrap to 2+ lines) and advance cursorY by that, instead of a fixed guess —
+    // this is what was causing fields to overlap on export.
+    const node = new Konva.Text({
+      text: `${label}: ${val || '—'}`, x: sbX0 + pad, y: cursorY, fontSize: bodyFont, fill: '#333',
+      width: sidebarW - pad * 2, wrap: 'word', lineHeight: 1.25,
+    });
+    layer.add(node);
+    cursorY += node.height() + 6 * scaleFactor;
   });
 
-  cursorY += 20 * scaleFactor;
+  cursorY += 16 * scaleFactor;
 
   // Legend
   layer.add(new Konva.Text({ text: 'LEGEND', x: sbX0 + pad, y: cursorY, fontSize: titleFont, fontStyle: 'bold', fill: '#231F20' }));
   layer.add(new Konva.Line({ points: [sbX0 + pad, cursorY + titleFont + 4, sbX0 + sidebarW - pad, cursorY + titleFont + 4], stroke: '#DE1819', strokeWidth: 3 }));
-  cursorY += titleFont + 16 * scaleFactor;
+  cursorY += titleFont + 14 * scaleFactor;
 
   const legendRows = [];
   objects.forEach((obj) => {
@@ -176,15 +186,21 @@ async function renderFullPageToDataURL({
   });
   const grouped = legendRows.reduce((acc, r) => { (acc[r.category] = acc[r.category] || []).push(r); return acc; }, {});
 
+  const legendFont = 11 * scaleFactor;
   Object.entries(grouped).forEach(([cat, items]) => {
-    layer.add(new Konva.Text({ text: cat.toUpperCase(), x: sbX0 + pad, y: cursorY, fontSize: bodyFont * 0.8, fontStyle: 'bold', fill: '#DE1819' }));
-    cursorY += bodyFont * 1.2;
+    layer.add(new Konva.Text({ text: cat.toUpperCase(), x: sbX0 + pad, y: cursorY, fontSize: legendFont, fontStyle: 'bold', fill: '#DE1819' }));
+    cursorY += legendFont * 1.5;
     items.forEach((item) => {
-      layer.add(new Konva.Rect({ x: sbX0 + pad, y: cursorY + 4, width: 12 * scaleFactor, height: 12 * scaleFactor, fill: item.color }));
-      layer.add(new Konva.Text({ text: item.dims ? `${item.label} — ${item.dims}` : item.label, x: sbX0 + pad + 18 * scaleFactor, y: cursorY, fontSize: bodyFont * 0.85, fill: '#333' }));
-      cursorY += bodyFont * 1.4;
+      const itemText = item.dims ? `${item.label} — ${item.dims}` : item.label;
+      const itemNode = new Konva.Text({
+        text: itemText, x: sbX0 + pad + 18 * scaleFactor, y: cursorY, fontSize: legendFont, fill: '#333',
+        width: sidebarW - pad * 2 - 18 * scaleFactor, wrap: 'word', lineHeight: 1.2,
+      });
+      layer.add(new Konva.Rect({ x: sbX0 + pad, y: cursorY + 3, width: 10 * scaleFactor, height: 10 * scaleFactor, fill: item.color }));
+      layer.add(itemNode);
+      cursorY += Math.max(itemNode.height(), legendFont * 1.4) + 4 * scaleFactor;
     });
-    cursorY += 6 * scaleFactor;
+    cursorY += 8 * scaleFactor;
   });
 
   // --- Footer ---

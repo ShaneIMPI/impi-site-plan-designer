@@ -6,6 +6,7 @@ import PlanFooter from './components/PlanFooter';
 import Toolbar from './components/Toolbar';
 import ScaleCalibrationModal from './components/ScaleCalibrationModal';
 import UploadSymbolModal from './components/UploadSymbolModal';
+import PropertiesPanel from './components/PropertiesPanel';
 import { WORKING_WIDTH, WORKING_HEIGHT, LAYOUT } from './pageSizes';
 import { getSymbolDef } from './symbols';
 import { saveProject, listCustomSymbols, saveCustomSymbol, deleteCustomSymbol } from './db';
@@ -46,6 +47,7 @@ export default function App() {
   const footerHeight = WORKING_HEIGHT * LAYOUT.footerHeightFraction;
 
   const editor = EDITOR_OPTIONS.find((e) => e.name === editorName);
+  const selectedObject = objects.find((o) => o.id === selectedId) || null;
 
   // Load the reusable custom symbol library from IndexedDB on first render
   useEffect(() => {
@@ -227,7 +229,7 @@ export default function App() {
 
         <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: 16, background: '#e9e9e9' }}>
           <div style={{ display: 'flex', boxShadow: '0 2px 12px rgba(0,0,0,0.15)' }}>
-            <div>
+            <div style={{ position: 'relative' }}>
               <PlanCanvas
                 width={canvasWidth}
                 height={canvasHeight}
@@ -247,6 +249,15 @@ export default function App() {
                 drawingBlock={drawingBlock}
                 onBlockDrawn={handleBlockDrawn}
               />
+              {selectedObject && (
+                <PropertiesPanel
+                  obj={selectedObject}
+                  pixelsPerMetre={scaleState.pixelsPerMetre}
+                  onUpdate={(updated) => setObjects((prev) => prev.map((o) => (o.id === updated.id ? updated : o)))}
+                  onDelete={() => { setObjects((prev) => prev.filter((o) => o.id !== selectedId)); setSelectedId(null); }}
+                  onClose={() => setSelectedId(null)}
+                />
+              )}
               <PlanFooter
                 widthPx={canvasWidth + sidebarWidth}
                 heightPx={footerHeight}
