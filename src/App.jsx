@@ -5,9 +5,10 @@ import Sidebar from './components/Sidebar';
 import PlanFooter from './components/PlanFooter';
 import Toolbar from './components/Toolbar';
 import ScaleCalibrationModal from './components/ScaleCalibrationModal';
+import UploadSymbolModal from './components/UploadSymbolModal';
 import { WORKING_WIDTH, WORKING_HEIGHT, LAYOUT } from './pageSizes';
 import { getSymbolDef } from './symbols';
-import { saveProject } from './db';
+import { saveProject, listCustomSymbols, saveCustomSymbol, deleteCustomSymbol } from './db';
 import { exportPdf, exportPng } from './utils/exportPlan';
 
 // Update this list if you add more editors. No login system by design (Phase 1) —
@@ -26,7 +27,11 @@ export default function App() {
   const [calibrating, setCalibrating] = useState(false);
 
   const [pendingSymbolType, setPendingSymbolType] = useState(null);
+  const [pendingCustomSymbolId, setPendingCustomSymbolId] = useState(null);
   const [drawingBlock, setDrawingBlock] = useState(false);
+
+  const [customSymbols, setCustomSymbols] = useState([]);
+  const [showUploadModal, setShowUploadModal] = useState(false);
 
   const [eventLogoSrc, setEventLogoSrc] = useState(null);
   const [impiLogoSrc, setImpiLogoSrc] = useState(null); // optional: upload once, reused every project
@@ -41,6 +46,11 @@ export default function App() {
   const footerHeight = WORKING_HEIGHT * LAYOUT.footerHeightFraction;
 
   const editor = EDITOR_OPTIONS.find((e) => e.name === editorName);
+
+  // Load the reusable custom symbol library from IndexedDB on first render
+  useEffect(() => {
+    listCustomSymbols().then(setCustomSymbols).catch(() => setCustomSymbols([]));
+  }, []);
 
   const handleBackgroundUpload = (e) => {
     const file = e.target.files?.[0];
@@ -73,13 +83,44 @@ export default function App() {
   const handleSymbolPlaced = useCallback((symbolType, pos) => {
     const def = getSymbolDef(symbolType);
     const ppm = scaleState.pixelsPerMetre || 10;
-    const w = def.defaultSizeM.w * ppm;
-    const h = def.defaultSizeM.h * ppm;
+    // Point-type symbols (fire extinguisher, hydrant, assembly point, etc.) are drawn at
+    // a fixed, legible size regardless of true scale — their real-world footprint isn't
+    // what a reviewer needs, just their location. Footprint items (tents, stage, gazebo)
+    // stay true-to-scale since their size matters for capacity/spacing review.
+    const w = def.fixedIconSize ? def.iconSizePx : def.defaultSizeM.w * ppm;
+    const h = def.fixedIconSize ? def.iconSizePx : def.defaultSizeM.h * ppm;
     setObjects((prev) => [...prev, {
-      id: uuidv4(), kind: 'symbol', symbolType, x: pos.x - w / 2, y: pos.y - h / 2, width: w, height: h, rotation: 0, color: def.color,
+      id: uuidv4(), kind: 'symbol', symbolType, x: pos.x - w / 2, y: pos.y - h / 2, width: w, height: h, rotation: 0,
+      color: def.color, fill: def.fill, fixedIconSize: !!def.fixedIconSize,
     }]);
     setPendingSymbolType(null);
   }, [scaleState.pixelsPerMetre]);
+
+  const handleCustomSymbolPlaced = useCallback((customSymbolId, pos) => {
+    const cs = customSymbols.find((c) => c.id === customSymbolId);
+    if (!cs) return;
+    const ppm = scaleState.pixelsPerMetre || 10;
+    const w = cs.fixedIconSize ? 40 : (cs.widthM || 2) * ppm;
+    const h = cs.fixedIconSize ? 40 : (cs.heightM || 2) * ppm;
+    setObjects((prev) => [...prev, {
+      id: uuidv4(), kind: 'symbol', isCustom: true, customSymbolId: cs.id, imageDataUrl: cs.imageDataUrl,
+      label: cs.name, category: cs.category, color: '#5B4636', fixedIconSize: !!cs.fixedIconSize,
+      x: pos.x - w / 2, y: pos.y - h / 2, width: w, height: h, rotation: 0,
+    }]);
+    setPendingCustomSymbolId(null);
+  }, [customSymbols, scaleState.pixelsPerMetre]);
+
+  const handleAddCustomSymbol = async (data) => {
+    const symbol = { id: uuidv4(), ...data };
+    await saveCustomSymbol(symbol);
+    setCustomSymbols((prev) => [...prev, symbol]);
+    setShowUploadModal(false);
+  };
+
+  const handleDeleteCustomSymbol = async (id) => {
+    await deleteCustomSymbol(id);
+    setCustomSymbols((prev) => prev.filter((s) => s.id !== id));
+  };
 
   const handleBlockDrawn = useCallback((rect) => {
     const label = window.prompt('Label for this area (e.g. "VIP Area"):', 'Area');
@@ -163,10 +204,15 @@ export default function App() {
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
         <Toolbar
           onBackgroundUpload={handleBackgroundUpload}
-          onCalibrateClick={() => { setCalibrating(true); setPendingSymbolType(null); setDrawingBlock(false); }}
+          onCalibrateClick={() => { setCalibrating(true); setPendingSymbolType(null); setPendingCustomSymbolId(null); setDrawingBlock(false); }}
           scaleReady={!!scaleState.ratioText}
           pendingSymbolType={pendingSymbolType}
           setPendingSymbolType={setPendingSymbolType}
+          pendingCustomSymbolId={pendingCustomSymbolId}
+          setPendingCustomSymbolId={setPendingCustomSymbolId}
+          customSymbols={customSymbols}
+          onOpenUploadModal={() => setShowUploadModal(true)}
+          onDeleteCustomSymbol={handleDeleteCustomSymbol}
           drawingBlock={drawingBlock}
           setDrawingBlock={setDrawingBlock}
           onExportPdf={handleExportPdf}
@@ -196,6 +242,8 @@ export default function App() {
                 setCalibrating={setCalibrating}
                 pendingSymbolType={pendingSymbolType}
                 onSymbolPlaced={handleSymbolPlaced}
+                pendingCustomSymbolId={pendingCustomSymbolId}
+                onCustomSymbolPlaced={handleCustomSymbolPlaced}
                 drawingBlock={drawingBlock}
                 onBlockDrawn={handleBlockDrawn}
               />
@@ -229,6 +277,13 @@ export default function App() {
           distPx={scaleState.pendingDistPx}
           onConfirm={handleScaleConfirm}
           onCancel={() => setScaleState((prev) => ({ ...prev, pendingPoints: null, pendingDistPx: null }))}
+        />
+      )}
+
+      {showUploadModal && (
+        <UploadSymbolModal
+          onConfirm={handleAddCustomSymbol}
+          onCancel={() => setShowUploadModal(false)}
         />
       )}
     </div>

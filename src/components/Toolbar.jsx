@@ -19,6 +19,11 @@ export default function Toolbar({
   editorOptions,
   pageSize,
   setPageSize,
+  customSymbols,
+  pendingCustomSymbolId,
+  setPendingCustomSymbolId,
+  onOpenUploadModal,
+  onDeleteCustomSymbol,
 }) {
   const grouped = SYMBOL_LIBRARY.reduce((acc, s) => {
     acc[s.category] = acc[s.category] || [];
@@ -41,7 +46,7 @@ export default function Toolbar({
 
       <div style={sectionTitle}>3. Draw Area</div>
       <button
-        onClick={() => { setDrawingBlock(!drawingBlock); setPendingSymbolType(null); }}
+        onClick={() => { setDrawingBlock(!drawingBlock); setPendingSymbolType(null); setPendingCustomSymbolId(null); }}
         style={{ ...actionBtn, background: drawingBlock ? '#231F20' : '#fff', color: drawingBlock ? '#fff' : '#231F20', border: '1px solid #231F20' }}
       >
         {drawingBlock ? 'Drawing... (click to cancel)' : 'Draw Labeled Area'}
@@ -63,7 +68,7 @@ export default function Toolbar({
                 }}
               >
                 <Stage width={36} height={36} listening={false}>
-                  <Layer><SymbolIcon type={s.type} width={36} height={36} color={s.color} /></Layer>
+                  <Layer><SymbolIcon type={s.type} width={36} height={36} color={s.color} fill={s.fill} /></Layer>
                 </Stage>
                 <span style={{ fontSize: 9, marginTop: 2, textAlign: 'center', lineHeight: 1.1 }}>{s.label}</span>
               </button>
@@ -72,7 +77,45 @@ export default function Toolbar({
         </div>
       ))}
 
-      <div style={sectionTitle}>5. Editor</div>
+      <div style={sectionTitle}>5. Your Custom Symbols</div>
+      <button
+        onClick={onOpenUploadModal}
+        style={{ ...actionBtn, background: '#fff', color: '#DE1819', border: '1px dashed #DE1819', marginBottom: 10 }}
+      >
+        + Upload Custom Symbol
+      </button>
+      {customSymbols.length === 0 && (
+        <div style={{ fontSize: 11, color: '#999', marginBottom: 10 }}>
+          Upload your own signage, table style, or gazebo photo — it'll be saved here for every future plan.
+        </div>
+      )}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 10 }}>
+        {customSymbols.map((cs) => (
+          <div key={cs.id} style={{ position: 'relative' }}>
+            <button
+              onClick={() => { setPendingCustomSymbolId(pendingCustomSymbolId === cs.id ? null : cs.id); setPendingSymbolType(null); setDrawingBlock(false); }}
+              title={cs.name}
+              style={{
+                width: '100%',
+                border: pendingCustomSymbolId === cs.id ? '2px solid #DE1819' : '1px solid #ddd',
+                borderRadius: 4, background: '#fff', padding: 4, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center',
+              }}
+            >
+              <img src={cs.imageDataUrl} alt={cs.name} style={{ width: 36, height: 36, objectFit: 'contain' }} />
+              <span style={{ fontSize: 9, marginTop: 2, textAlign: 'center', lineHeight: 1.1 }}>{cs.name}</span>
+            </button>
+            <button
+              onClick={(e) => { e.stopPropagation(); if (window.confirm(`Remove "${cs.name}" from your custom symbols?`)) onDeleteCustomSymbol(cs.id); }}
+              title="Remove"
+              style={{ position: 'absolute', top: -6, right: -6, width: 16, height: 16, borderRadius: '50%', background: '#231F20', color: '#fff', border: 'none', fontSize: 10, lineHeight: '16px', cursor: 'pointer', padding: 0 }}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div style={sectionTitle}>6. Editor</div>
       <select value={editorName} onChange={(e) => setEditorName(e.target.value)} style={{ width: '100%', padding: 6, fontSize: 12, marginBottom: 12 }}>
         <option value="">Select editor...</option>
         {editorOptions.map((e) => (
@@ -80,7 +123,7 @@ export default function Toolbar({
         ))}
       </select>
 
-      <div style={sectionTitle}>6. Export</div>
+      <div style={sectionTitle}>7. Export</div>
       <select value={pageSize} onChange={(e) => setPageSize(e.target.value)} style={{ width: '100%', padding: 6, fontSize: 12, marginBottom: 8 }}>
         <option value="A4">A4 Landscape</option>
         <option value="A3">A3 Landscape</option>

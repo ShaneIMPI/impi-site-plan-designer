@@ -19,6 +19,7 @@ async function renderFullPageToDataURL({
   backgroundImg,
   eventLogoImg,
   impiLogoImg,
+  customImageMap,
   eventDetails,
   editorName,
   editorEmail,
@@ -39,11 +40,15 @@ async function renderFullPageToDataURL({
   const layer = new Konva.Layer();
   stage.add(layer);
 
-  const scaleFactor = outW / workingWidth; // convert working-canvas px to full print px
   const sidebarW = outW * LAYOUT.sidebarWidthFraction;
   const footerH = outH * LAYOUT.footerHeightFraction;
   const canvasW = outW - sidebarW;
   const canvasH = outH - footerH;
+  // BUGFIX: scaleFactor must be derived from the canvas-only width (excluding the
+  // sidebar) on both sides of the ratio, since `workingWidth` passed in is also the
+  // canvas-only width from the editor. Using the full page width here previously made
+  // every object land further right/down than intended, worse the closer to the edge.
+  const scaleFactor = canvasW / workingWidth;
 
   // Background
   layer.add(new Konva.Rect({ x: 0, y: 0, width: outW, height: outH, fill: '#ffffff' }));
@@ -67,6 +72,11 @@ async function renderFullPageToDataURL({
       }));
       group.add(new Konva.Text({ text: obj.label || 'Area', fontSize: 24, fontStyle: 'bold', fill: obj.color || '#DE1819', x: 8, y: 8 }));
       layer.add(group);
+    } else if (obj.kind === 'symbol' && obj.isCustom) {
+      const img = customImageMap?.[obj.imageDataUrl];
+      if (img) {
+        layer.add(new Konva.Image({ image: img, x, y, width: w, height: h, rotation: obj.rotation || 0 }));
+      }
     } else if (obj.kind === 'symbol') {
       const def = getSymbolDef(obj.symbolType);
       const color = obj.color || def?.color || '#231F20';
@@ -146,15 +156,14 @@ async function renderFullPageToDataURL({
 
   const legendRows = [];
   objects.forEach((obj) => {
-    if (obj.kind === 'symbol') {
+    if (obj.kind === 'symbol' && obj.isCustom) {
+      const dims = obj.fixedIconSize ? '' : `${(obj.width / (scaleState?.pixelsPerMetre || 10)).toFixed(1)}m x ${(obj.height / (scaleState?.pixelsPerMetre || 10)).toFixed(1)}m`;
+      legendRows.push({ category: obj.category || 'Custom Items', label: obj.label, dims, color: obj.color || '#5B4636' });
+    } else if (obj.kind === 'symbol') {
       const def = getSymbolDef(obj.symbolType);
       if (def) {
-        legendRows.push({
-          category: def.category,
-          label: def.label,
-          dims: `${(obj.width / (scaleState?.pixelsPerMetre || 10)).toFixed(1)}m x ${(obj.height / (scaleState?.pixelsPerMetre || 10)).toFixed(1)}m`,
-          color: def.color,
-        });
+        const dims = def.fixedIconSize ? '' : `${(obj.width / (scaleState?.pixelsPerMetre || 10)).toFixed(1)}m x ${(obj.height / (scaleState?.pixelsPerMetre || 10)).toFixed(1)}m`;
+        legendRows.push({ category: def.category, label: def.label, dims, color: def.color });
       }
     } else if (obj.kind === 'block') {
       legendRows.push({
@@ -172,7 +181,7 @@ async function renderFullPageToDataURL({
     cursorY += bodyFont * 1.2;
     items.forEach((item) => {
       layer.add(new Konva.Rect({ x: sbX0 + pad, y: cursorY + 4, width: 12 * scaleFactor, height: 12 * scaleFactor, fill: item.color }));
-      layer.add(new Konva.Text({ text: `${item.label} — ${item.dims}`, x: sbX0 + pad + 18 * scaleFactor, y: cursorY, fontSize: bodyFont * 0.85, fill: '#333' }));
+      layer.add(new Konva.Text({ text: item.dims ? `${item.label} — ${item.dims}` : item.label, x: sbX0 + pad + 18 * scaleFactor, y: cursorY, fontSize: bodyFont * 0.85, fill: '#333' }));
       cursorY += bodyFont * 1.4;
     });
     cursorY += 6 * scaleFactor;
@@ -257,11 +266,19 @@ function loadImage(src) {
   });
 }
 
+async function buildCustomImageMap(objects) {
+  const uniqueSrcs = [...new Set(objects.filter((o) => o.kind === 'symbol' && o.isCustom && o.imageDataUrl).map((o) => o.imageDataUrl))];
+  const loaded = await Promise.all(uniqueSrcs.map((src) => loadImage(src)));
+  const map = {};
+  uniqueSrcs.forEach((src, i) => { map[src] = loaded[i]; });
+  return map;
+}
+
 export async function exportPng(params) {
-  const [backgroundImg, eventLogoImg, impiLogoImg] = await Promise.all([
-    loadImage(params.backgroundSrc), loadImage(params.eventLogoSrc), loadImage(params.impiLogoSrc),
+  const [backgroundImg, eventLogoImg, impiLogoImg, customImageMap] = await Promise.all([
+    loadImage(params.backgroundSrc), loadImage(params.eventLogoSrc), loadImage(params.impiLogoSrc), buildCustomImageMap(params.objects),
   ]);
-  const { dataUrl } = await renderFullPageToDataURL({ ...params, backgroundImg, eventLogoImg, impiLogoImg });
+  const { dataUrl } = await renderFullPageToDataURL({ ...params, backgroundImg, eventLogoImg, impiLogoImg, customImageMap });
   const link = document.createElement('a');
   link.download = `${(params.eventDetails.eventName || 'site-plan').replace(/\s+/g, '_')}_${params.pageKey}.png`;
   link.href = dataUrl;
@@ -269,10 +286,10 @@ export async function exportPng(params) {
 }
 
 export async function exportPdf(params) {
-  const [backgroundImg, eventLogoImg, impiLogoImg] = await Promise.all([
-    loadImage(params.backgroundSrc), loadImage(params.eventLogoSrc), loadImage(params.impiLogoSrc),
+  const [backgroundImg, eventLogoImg, impiLogoImg, customImageMap] = await Promise.all([
+    loadImage(params.backgroundSrc), loadImage(params.eventLogoSrc), loadImage(params.impiLogoSrc), buildCustomImageMap(params.objects),
   ]);
-  const { dataUrl, page } = await renderFullPageToDataURL({ ...params, backgroundImg, eventLogoImg, impiLogoImg });
+  const { dataUrl, page } = await renderFullPageToDataURL({ ...params, backgroundImg, eventLogoImg, impiLogoImg, customImageMap });
 
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [page.widthMm, page.heightMm] });
   pdf.addImage(dataUrl, 'PNG', 0, 0, page.widthMm, page.heightMm, undefined, 'FAST');

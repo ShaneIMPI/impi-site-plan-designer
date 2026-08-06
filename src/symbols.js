@@ -17,6 +17,8 @@ export const SYMBOL_LIBRARY = [
     category: CATEGORIES.FIRE,
     defaultSizeM: { w: 0.6, h: 0.6 },
     color: '#DE1819',
+    fixedIconSize: true, // point marker — drawn at a legible fixed size, not true footprint scale
+    iconSizePx: 28,
   },
   {
     type: 'hose_reel',
@@ -24,6 +26,8 @@ export const SYMBOL_LIBRARY = [
     category: CATEGORIES.FIRE,
     defaultSizeM: { w: 0.8, h: 0.8 },
     color: '#DE1819',
+    fixedIconSize: true,
+    iconSizePx: 28,
   },
   {
     type: 'hydrant',
@@ -31,6 +35,8 @@ export const SYMBOL_LIBRARY = [
     category: CATEGORIES.FIRE,
     defaultSizeM: { w: 0.6, h: 0.6 },
     color: '#DE1819',
+    fixedIconSize: true,
+    iconSizePx: 28,
   },
   {
     type: 'assembly_point',
@@ -38,6 +44,8 @@ export const SYMBOL_LIBRARY = [
     category: CATEGORIES.EMERGENCY,
     defaultSizeM: { w: 2, h: 2 },
     color: '#2E8B57',
+    fixedIconSize: true,
+    iconSizePx: 34,
   },
   {
     type: 'medical_point',
@@ -45,6 +53,8 @@ export const SYMBOL_LIBRARY = [
     category: CATEGORIES.EMERGENCY,
     defaultSizeM: { w: 3, h: 3 },
     color: '#1565C0',
+    fixedIconSize: true,
+    iconSizePx: 34,
   },
   {
     type: 'exit_route',
@@ -52,6 +62,8 @@ export const SYMBOL_LIBRARY = [
     category: CATEGORIES.EMERGENCY,
     defaultSizeM: { w: 3, h: 0.5 },
     color: '#2E8B57',
+    // Exit routes are directional arrows drawn along the actual escape path length,
+    // so these DO stay true-to-scale (not a fixed icon).
   },
   {
     type: 'table',
@@ -59,6 +71,7 @@ export const SYMBOL_LIBRARY = [
     category: CATEGORIES.FURNITURE,
     defaultSizeM: { w: 1.8, h: 0.8 },
     color: '#231F20',
+    fill: '#F5F0E8', // light fill so it's visible against a white canvas
   },
   {
     type: 'bench',

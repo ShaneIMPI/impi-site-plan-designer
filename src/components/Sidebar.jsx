@@ -15,11 +15,23 @@ export default function Sidebar({
   const rows = [];
   objects.forEach((obj) => {
     if (obj.kind === 'symbol') {
-      const def = getSymbolDef(obj.symbolType);
-      if (def) {
-        const realW = (obj.width / pixelsPerMetre).toFixed(1);
-        const realH = (obj.height / pixelsPerMetre).toFixed(1);
-        rows.push({ category: def.category, label: def.label, dims: `${realW}m x ${realH}m`, color: def.color });
+      if (obj.isCustom) {
+        rows.push({
+          category: obj.category || 'Custom Items',
+          label: obj.label,
+          dims: obj.fixedIconSize ? '' : `${(obj.width / pixelsPerMetre).toFixed(1)}m x ${(obj.height / pixelsPerMetre).toFixed(1)}m`,
+          color: obj.color || '#888',
+        });
+      } else {
+        const def = getSymbolDef(obj.symbolType);
+        if (def) {
+          rows.push({
+            category: def.category,
+            label: def.label,
+            dims: def.fixedIconSize ? '' : `${(obj.width / pixelsPerMetre).toFixed(1)}m x ${(obj.height / pixelsPerMetre).toFixed(1)}m`,
+            color: def.color,
+          });
+        }
       }
     } else if (obj.kind === 'block') {
       const realW = (obj.width / pixelsPerMetre).toFixed(1);

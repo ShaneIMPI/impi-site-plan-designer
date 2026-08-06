@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { Stage, Layer, Rect, Image as KonvaImage, Line, Circle, Text, Transformer, Group } from 'react-konva';
 import useImage from 'use-image';
 import SymbolIcon from './SymbolIcon';
+import CustomSymbolImage from './CustomSymbolImage';
 
 // Real-world size conversion helpers:
 // pixelsPerMetre is derived from scale calibration (two clicked points + entered real distance)
@@ -59,9 +60,22 @@ function CanvasObject({ obj, isSelected, onSelect, onChange, pixelsPerMetre }) {
           onDragEnd={handleDragEnd}
           onTransformEnd={handleTransformEnd}
         >
-          <SymbolIcon type={obj.symbolType} width={obj.width} height={obj.height} color={obj.color} />
+          {obj.isCustom ? (
+            <CustomSymbolImage src={obj.imageDataUrl} width={obj.width} height={obj.height} />
+          ) : (
+            <SymbolIcon type={obj.symbolType} width={obj.width} height={obj.height} color={obj.color} fill={obj.fill} />
+          )}
         </Group>
-        {isSelected && <Transformer ref={trRef} rotateEnabled anchorSize={8} borderStroke="#DE1819" />}
+        {isSelected && (
+          <Transformer
+            ref={trRef}
+            rotateEnabled
+            keepRatio={false}
+            enabledAnchors={['top-left', 'top-center', 'top-right', 'middle-left', 'middle-right', 'bottom-left', 'bottom-center', 'bottom-right']}
+            anchorSize={8}
+            borderStroke="#DE1819"
+          />
+        )}
       </>
     );
   }
@@ -102,7 +116,16 @@ function CanvasObject({ obj, isSelected, onSelect, onChange, pixelsPerMetre }) {
           y={4}
         />
       </Group>
-      {isSelected && <Transformer ref={trRef} rotateEnabled anchorSize={8} borderStroke="#DE1819" />}
+      {isSelected && (
+        <Transformer
+          ref={trRef}
+          rotateEnabled
+          keepRatio={false}
+          enabledAnchors={['top-left', 'top-center', 'top-right', 'middle-left', 'middle-right', 'bottom-left', 'bottom-center', 'bottom-right']}
+          anchorSize={8}
+          borderStroke="#DE1819"
+        />
+      )}
     </>
   );
 }
@@ -121,6 +144,8 @@ export default function PlanCanvas({
   setCalibrating,
   pendingSymbolType,
   onSymbolPlaced,
+  pendingCustomSymbolId,
+  onCustomSymbolPlaced,
   drawingBlock,
   onBlockDrawn,
 }) {
@@ -149,9 +174,15 @@ export default function PlanCanvas({
         return;
       }
 
-      // Placing a symbol from the palette
+      // Placing a built-in symbol from the palette
       if (pendingSymbolType) {
         onSymbolPlaced(pendingSymbolType, pos);
+        return;
+      }
+
+      // Placing a custom (user-uploaded) symbol from the library
+      if (pendingCustomSymbolId) {
+        onCustomSymbolPlaced(pendingCustomSymbolId, pos);
         return;
       }
 
@@ -160,7 +191,7 @@ export default function PlanCanvas({
         setSelectedId(null);
       }
     },
-    [calibrating, calibPoints, pendingSymbolType]
+    [calibrating, calibPoints, pendingSymbolType, pendingCustomSymbolId]
   );
 
   const handleMouseDown = (e) => {
@@ -199,7 +230,7 @@ export default function PlanCanvas({
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
-      style={{ cursor: calibrating ? 'crosshair' : drawingBlock ? 'crosshair' : pendingSymbolType ? 'copy' : 'default' }}
+      style={{ cursor: calibrating ? 'crosshair' : drawingBlock ? 'crosshair' : (pendingSymbolType || pendingCustomSymbolId) ? 'copy' : 'default' }}
     >
       <Layer>
         <Rect x={0} y={0} width={width} height={height} fill="#ffffff" />

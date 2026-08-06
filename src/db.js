@@ -9,6 +9,30 @@ db.version(1).stores({
   templates: 'id, name, updatedAt',
 });
 
+// v2 adds the custom symbol library (uploaded signage, tables, gazebos, etc.),
+// reusable across every future plan. Versioned as a proper Dexie upgrade so
+// anyone who already opened the app under v1 gets the new store added
+// automatically rather than erroring.
+db.version(2).stores({
+  projects: 'id, eventName, updatedAt',
+  templates: 'id, name, updatedAt',
+  customSymbols: 'id, name, category, createdAt',
+});
+
+export async function saveCustomSymbol(symbol) {
+  symbol.createdAt = symbol.createdAt || new Date().toISOString();
+  await db.customSymbols.put(symbol);
+  return symbol;
+}
+
+export async function listCustomSymbols() {
+  return db.customSymbols.orderBy('createdAt').toArray();
+}
+
+export async function deleteCustomSymbol(id) {
+  return db.customSymbols.delete(id);
+}
+
 export async function saveProject(project) {
   project.updatedAt = new Date().toISOString();
   await db.projects.put(project);
